@@ -39,10 +39,10 @@ O mapa inicial em árvore organiza os casos em ordem crescente de complexidade a
 
 | Fase (Nó) | Título do Caso | Sequências | Método | Mecânica e Foco Didático |
 | :--- | :--- | :--- | :--- | :--- |
-| **Nó 1 (Raiz)** | *O Caso do Frasco Trocado* | 4 sequências (8 pb) | **UPGMA** | **Tutorial guiado:** destaque visual das mutações entre pares, contagem simples de diferenças e primeira união de clados. |
-| **Nó 2 (Ramo Esq.)** | *Surto na Estufa* | 4 sequências (10 pb) | **UPGMA** | **Empate de distâncias:** exige atenção à atualização da matriz pela média aritmética e cruzamento com pistas ambientais. |
-| **Nó 3 (Ramo Dir.)** | *Amostra Adulterada* | 5 sequências (12 pb) | **Neighbor-Joining** | **Taxas evolutivas desiguais:** introdução à matriz transformada $Q$ e visualização de ramos com comprimentos distintos. |
-| **Nó 4 (Copa)** | *Contaminação Cruzada* | 5 sequências (14 pb) | **Neighbor-Joining** | **Desafio final:** sem destaque automático de bases divergentes; exige domínio completo da matriz $Q$ e interpretação da árvore. |
+| **Nó 1 (Raiz)** | *O Caso do Frasco Trocado* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de Funaria higrométrica do locus rpoB-rps11. |
+| **Nó 2 (Ramo Esq.)** | *Surto na Estufa* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de Aspergillus obtidas de regiões ribossomais. |
+| **Nó 3 (Ramo Dir.)** | *Amostra Adulterada* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de líquenes do estudo DQ525. |
+| **Nó 4 (Copa)** | *Contaminação Cruzada* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de capsídeos parciais de Norovírus GII. |
 
 ### Sistema de Dicas e Pontuação
 * **Pistas Automáticas:** Desbloqueadas ao concluir cada etapa técnica (FASTA, Matriz e Árvore), trazendo informações contextuais (ex.: habitat, janela temporal, vetor de transmissão) que eliminam falsos positivos.
