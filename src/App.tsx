@@ -27,10 +27,10 @@ export default function App() {
   const [finished, setFinished] = useState(false);
   const item = cases.find((phase) => phase.id === activeId) ?? cases[0];
 
-  const saveProgress = (phaseId: number, correct: boolean) => {
+  const saveProgress = (phaseId: number) => {
     const next: Progress = {
       completed: progress.completed.includes(phaseId) ? progress.completed : [...progress.completed, phaseId],
-      stars: { ...progress.stars, [phaseId]: correct ? 3 : 2 },
+      stars: { ...progress.stars, [phaseId]: 3 },
     };
     setProgress(next);
     localStorage.setItem("filomist-progress", JSON.stringify(next));
@@ -66,8 +66,8 @@ export default function App() {
         progressStars={progress.stars[item.id] || 3}
         onBack={() => setScreen("map")}
         onHow={() => setHowOpen(true)}
-        onFinish={(correct) => {
-          saveProgress(item.id, correct);
+        onFinish={() => {
+          saveProgress(item.id);
           setFinished(true);
         }}
       />

@@ -1,94 +1,84 @@
+import referenceSequences from "./references.json";
+import { teachingFragments } from "./teaching-fragments";
+
 export type PhaseCase = {
   id: number;
   title: string;
   subtitle: string;
-  fasta: string;
-  sequences: { name: string; sequence: string }[];
+  sequences: { name: string; sequence: string; accession: string | null }[];
   sampleName: string;
   answer: string;
   clues: [string, string, string];
   veredito: string;
 };
 
+function getTeachingSequences(phase: "1" | "2" | "3") {
+  return referenceSequences[phase].map((record) => ({
+    ...record,
+    sequence: teachingFragments[phase][record.accession ?? "sample"],
+  }));
+}
+
 export const cases: PhaseCase[] = [
   {
     id: 1,
     title: "O Caso do Frasco Trocado",
-    subtitle: "Uma amostra foi misturada no laboratório.",
-    fasta: ">Amostra_Contaminada\nATTTAATA\n>Musgo cordao I\nATTTAATA\n>Musgo cordao II\nACTTAATA\n>Musgo dourado\nACTTAATA",
-    sequences: [
-      { name: "Amostra_Contaminada", sequence: "ATTTAATA" },
-      { name: "Musgo cordao I", sequence: "ATTTAATA" },
-      { name: "Musgo cordao II", sequence: "ACTTAATA" },
-      { name: "Musgo dourado", sequence: "ACTTAATA" },
-    ],
+    subtitle: "Durante a reorganização do herbário, um frasco de musgo foi trocado na bancada. A etiqueta caiu e ninguém sabe qual cultura ficou aberta ao lado da amostra. A equipe reuniu registros de bancada e pequenos trechos de DNA para reconstruir o ocorrido.",
+    sequences: getTeachingSequences("1"),
     sampleName: "Amostra_Contaminada",
-    answer: "Musgo cordao I",
+    answer: "Musgo dourado",
     clues: [
-      "O frasco contém uma sequência curta do gene cloroplasto rpoB-rps11.",
-      "O Musgo-cordão vive em ambientes úmidos e está relacionado ao registro EF173138.",
-      "A amostra compartilha o ramo mais próximo com o Musgo-cordão I.",
+      "O trecho tem só 8 bases do marcador cloroplastidial rpoB-rps11; sozinho, não identifica a espécie.",
+      "A troca ocorreu na bancada B, onde dois frascos de musgo estavam lacrados.",
+      "O livro de bancada aponta o lote EF173136.1 como o único aberto junto à amostra.",
     ],
-    veredito: "O Musgo-cordão I apresentou distância zero da amostra.",
+    veredito: "A cadeia de custódia aponta o Musgo dourado (EF173136.1). O trecho curto ficou igual ao Musgo-cordão I, mas essa semelhança não prova a origem.",
   },
   {
     id: 2,
     title: "Surto na Estufa",
-    subtitle: "Diversas espécies apresentam sinais de contaminação.",
-    fasta: ">Amostra_Contaminada\nCGCTCGAT\n>Bolor multicolorido\nCGCTCGAT\n>Bolor brasileiro\nTGCTCTGT\n>Bolor preto\nCGCTCGAC",
-    sequences: [
-      { name: "Amostra_Contaminada", sequence: "CGCTCGAT" },
-      { name: "Bolor multicolorido", sequence: "CGCTCGAT" },
-      { name: "Bolor brasileiro", sequence: "TGCTCTGT" },
-      { name: "Bolor preto", sequence: "CGCTCGAC" },
-    ],
+    subtitle: "Depois de um ciclo de nebulização, manchas de bolor apareceram em várias mudas da estufa. As culturas de referência ficam em armários diferentes, mas o registro de acesso está incompleto. Cruze os fragmentos de ITS com o histórico da estufa para rastrear o lote envolvido.",
+    sequences: getTeachingSequences("2"),
     sampleName: "Amostra_Contaminada",
     answer: "Bolor multicolorido",
     clues: [
-      "As evidências foram obtidas de sequências ribossomais 18S.",
-      "A amostra corresponde ao perfil do Bolor multicolorido (Aspergillus versicolor).",
-      "A amostra forma um agrupamento direto com o Bolor multicolorido.",
+      "O ITS do DNA ribossomal ajuda a comparar fungos, mas proximidade não confirma a origem do surto.",
+      "O surto começou após a nebulização do armário 3.",
+      "O inventário registra o lote FJ556909.1 como o único aberto no armário 3.",
     ],
-    veredito: "O Bolor multicolorido é o organismo mais semelhante à amostra.",
+    veredito: "O inventário liga o incidente ao Bolor multicolorido (FJ556909.1); a sequência é evidência de semelhança, não prova isolada da fonte.",
   },
   {
     id: 3,
     title: "Amostra Adulterada",
-    subtitle: "O arquivo original não corresponde ao frasco analisado.",
-    fasta: ">Amostra_Contaminada\nAGTAACCC\n>Liquen cinzento\nAGTAACCC\n>Liquen amarelado I\nACTAACTT\n>Liquen amarelado II\nAGTAACTT",
-    sequences: [
-      { name: "Amostra_Contaminada", sequence: "AGTAACCC" },
-      { name: "Liquen cinzento", sequence: "AGTAACCC" },
-      { name: "Liquen amarelado I", sequence: "ACTAACTT" },
-      { name: "Liquen amarelado II", sequence: "AGTAACTT" },
-    ],
+    subtitle: "Um arquivo de sequência foi anexado a um frasco de líquen, mas os códigos do rótulo e do registro digital não coincidem. A equipe suspeita que os dados foram trocados durante o transporte. Reconstrua o caminho da caixa fria e confronte os registros com a árvore.",
+    sequences: getTeachingSequences("3"),
     sampleName: "Amostra_Contaminada",
     answer: "Liquen cinzento",
     clues: [
-      "O frasco adulterado contém sequências ITS associadas a líquenes.",
-      "A amostra corresponde ao Líquen cinzento (Acarospora molybdina).",
-      "A árvore UPGMA coloca o Líquen cinzento na mesma folha da amostra.",
+      "O ITS compara fungos associados a líquenes; o trecho curto não identifica sozinho a fonte da adulteração.",
+      "O arquivo foi adulterado durante o envio em uma caixa fria.",
+      "A etiqueta da caixa aponta para o registro DQ525525.1.",
     ],
-    veredito: "O Líquen cinzento é a origem genética mais próxima.",
+    veredito: "A cadeia de custódia aponta o Líquen cinzento (DQ525525.1); a proximidade genética, sozinha, não determina a origem.",
   },
   {
     id: 4,
     title: "Contaminação Cruzada",
-    subtitle: "O último caso reúne todas as evidências.",
-    fasta: ">Amostra_Contaminada\nTCGTAACT\n>Norovirus_GII_2015\nTCGTAACT\n>Norovirus_GII_2010\nCCATAACT\n>Norovirus_GII_2008\nTCGCAATT",
+    subtitle: "Uma remessa foi reembalada depois que o laboratório detectou sinais de contaminação cruzada. O manifesto está incompleto e há referências de Norovírus GII de anos diferentes. Reúna a evidência genética e o histórico de expedição para descobrir qual lote esteve ligado ao incidente.",
     sequences: [
-      { name: "Amostra_Contaminada", sequence: "TCGTAACT" },
-      { name: "Norovirus_GII_2015", sequence: "TCGTAACT" },
-      { name: "Norovirus_GII_2010", sequence: "CCATAACT" },
-      { name: "Norovirus_GII_2008", sequence: "TCGCAATT" },
+      { name: "Amostra_Contaminada", accession: null, sequence: "ACGTAACT" },
+      { name: "Norovirus GII 2015", accession: "KX789176.1", sequence: "TCGTAACT" },
+      { name: "Norovirus GII 2010", accession: "KX789175.1", sequence: "CCATAACT" },
+      { name: "Norovirus GII 2008", accession: "KX789174.1", sequence: "TCGCAATT" },
     ],
     sampleName: "Amostra_Contaminada",
-    answer: "Norovirus_GII_2015",
+    answer: "Norovirus GII 2015",
     clues: [
-      "A amostra pertence ao gene parcial do capsídeo do Norovírus GII.",
-      "Norovírus GII 2015 representa a linhagem encontrada na amostra australiana.",
-      "A amostra mantém a menor distância com Norovírus GII 2015.",
+      "O fragmento parcial do capsídeo permite comparar linhagens de Norovírus GII, mas não prova sozinho a origem.",
+      "A contaminação foi detectada durante a reembalagem de uma remessa.",
+      "O manifesto associa o lote reembalado ao registro KX789176.1.",
     ],
-    veredito: "Norovírus GII 2015 corresponde à fonte mais próxima da contaminação.",
+    veredito: "O manifesto liga o incidente ao Norovírus GII 2015 (KX789176.1); a sequência é uma evidência, não uma prova isolada da fonte.",
   },
 ];

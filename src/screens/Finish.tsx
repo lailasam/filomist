@@ -20,7 +20,7 @@ export function Finish({ item, progress, onMap }: FinishProps) {
         <p className="eyebrow">CASO {String(item.id).padStart(2, "0")} · MISTÉRIO DESVENDADO</p>
         <h2>Mais uma raiz revelada.</h2>
         <Stars count={stars} />
-        <p className="contaminant">Contaminante identificado: <strong>{item.answer}</strong></p>
+        <p className="contaminant">Origem indicada pelas pistas: <strong>{item.answer}</strong></p>
         <p className="finish-copy">{item.veredito}</p>
         <button className="primary" onClick={onMap}>Voltar ao mapa <ArrowIcon /></button>
       </section>

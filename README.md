@@ -1,80 +1,73 @@
-# 🧬 Filomist
+# Filomist
 
-**Filomist** é um jogo educativo de puzzle e investigação pericial com base na biologia computacional. No papel de uma perita forense/epidemiológica, a jogadora analisa amostras biológicas contaminadas, processa sequências em formato **FASTA**, calcula **matrizes de distâncias** e reconstrói **árvores filogenéticas** utilizando os algoritmos **UPGMA** e **Neighbor-Joining (NJ)** para descobrir a origem ou espécie responsável pela contaminação.
+Filomist é um jogo educativo de investigação filogenética. Em cada caso, a pessoa compara trechos de DNA, preenche matrizes de distância e constrói manualmente uma árvore pelo método UPGMA. As evidências genéticas são combinadas com pistas narrativas para chegar a um veredito.
 
----
+## Executar o projeto
 
-## 🎮 Conceito e Experiência de Jogo
+Requisitos: Node.js e npm.
 
-* **Gênero:** Puzzle investigativo / Perícia científica por fases.
-* **Proposta Visual:** Inspirada na navegação por fases de *Fireboy & Watergirl*, a tela de seleção apresenta uma **árvore ramificada** onde cada nó representa um caso investigativo. Concluir um caso ilumina os ramos conectados e desbloqueia os próximos desafios.
-* **Objetivo:** Identificar corretamente a origem da contaminação em cada fase cruzando as evidências obtidas na reconstrução filogenética com pistas narrativas e biológicas liberadas ao longo da análise.
+```bash
+npm install
+npm run dev
+```
 
----
+Para verificar a versão de produção:
 
-## 🔄 Core Loop (Ciclo Principal da Jogabilidade)
+```bash
+npm run build
+npm run preview
+```
 
-Em cada fase (caso pericial), a jogadora percorre 4 etapas sequenciais dentro da bancada de investigação:
+## Como funciona o jogo
 
-1. **Leitura do Dossiê e Terminal FASTA:**
-   * Apresentação do cenário do incidente e dos suspeitos/espécies candidatas.
-   * Visualização das sequências de DNA (`A, T, C, G`) da amostra contaminada (`>Amostra_Contaminada`) e das amostras de referência.
-   * *Recompensa:* Libera a **Pista 1**.
-2. **Cálculo da Matriz de Distâncias:**
-   * Comparação par a par entre as sequências para determinar a distância evolutiva (número de substituições/diferenças).
-   * Validação imediata das células preenchidas pela jogadora.
-   * *Recompensa:* Libera a **Pista 2**.
-3. **Construção Iterativa da Árvore (UPGMA ou Neighbor-Joining):**
-   * Seleção guiada dos pares mais próximos a cada iteração (menor distância no UPGMA; menor valor na matriz $Q$ no Neighbor-Joining).
-   * Atualização dinâmica da matriz reduzida e desenho progressivo dos clados na tela.
-   * *Recompensa:* Libera a **Pista 3**.
-4. **Veredito Pericial:**
-   * Com a árvore completa e as 3 pistas acumuladas, a jogadora aponta qual espécie/suspeito causou a contaminação (o táxon que forma o grupo-irmão mais próximo da amostra contaminada, corroborado pelas evidências).
+Cada fase tem quatro etapas:
 
----
+1. **Leitura do caso e dos trechos FASTA** — apresenta a narrativa, as sequências de referência e a primeira pista. A sequência da amostra fica reservada.
+2. **Matriz de distâncias** — as distâncias da amostra são fornecidas; a pessoa calcula as distâncias entre as referências. Os valores são conferidos pelo jogo e a segunda pista é liberada quando a matriz está correta.
+3. **Construção manual UPGMA** — a pessoa escolhe um par com a menor distância, calcula as distâncias do novo clado para os restantes e atualiza a matriz. O jogo confere cada união e atualização; a árvore só é exibida depois que todas as etapas são concluídas. Dicas extras de cálculo podem ser solicitadas durante a construção.
+4. **Veredito** — combina a árvore e as pistas do caso. Uma resposta incorreta permite tentar novamente; só o veredito correto conclui a fase.
 
-## 🗺️ Estrutura e Progressão das Fases
+É possível retornar às etapas anteriores sem perder os valores preenchidos. Durante a atualização da matriz UPGMA, abra **“Consultar a matriz anterior para fazer as contas”** para rever as distâncias usadas no cálculo.
 
-O mapa inicial em árvore organiza os casos em ordem crescente de complexidade algorítmica:
+## Como são calculadas as distâncias
 
-| Fase (Nó) | Título do Caso | Sequências | Método | Mecânica e Foco Didático |
-| :--- | :--- | :--- | :--- | :--- |
-| **Nó 1 (Raiz)** | *O Caso do Frasco Trocado* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de Funaria higrométrica do locus rpoB-rps11. |
-| **Nó 2 (Ramo Esq.)** | *Surto na Estufa* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de Aspergillus obtidas de regiões ribossomais. |
-| **Nó 3 (Ramo Dir.)** | *Amostra Adulterada* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de líquenes do estudo DQ525. |
-| **Nó 4 (Copa)** | *Contaminação Cruzada* | 4 registros incluindo a amostra (8 pb) | **UPGMA** | Sequências reais de capsídeos parciais de Norovírus GII. |
+Os trechos usados no exercício já estão alinhados e têm o mesmo comprimento. O algoritmo compara cada posição do par de sequências e conta as bases incompatíveis: é uma contagem por posição do tipo distância de Hamming, não a distância de edição de Levenshtein. Levenshtein permite inserções e deleções; este exercício não as calcula, pois as sequências já estão alinhadas. Códigos ambíguos IUPAC são considerados compatíveis quando representam pelo menos uma mesma base possível; posições compatíveis não aumentam a distância. Sequências com comprimentos diferentes não podem ser comparadas por essa função.
 
-### Sistema de Dicas e Pontuação
-* **Pistas Automáticas:** Desbloqueadas ao concluir cada etapa técnica (FASTA, Matriz e Árvore), trazendo informações contextuais (ex.: habitat, janela temporal, vetor de transmissão) que eliminam falsos positivos.
-* **Dica Extra (Opcional):** A jogadora pode solicitar uma pista adicional a qualquer momento, ao custo de 1 estrela na avaliação final da fase (máximo de 3 estrelas por caso).
+A distância é, portanto, uma contagem de diferenças no trecho analisado; não é uma estimativa de distância evolutiva corrigida por um modelo de substituição.
 
----
+## Como funciona o UPGMA
 
-## 📋 Requisitos do Projeto (Escopo MVP)
+Em cada rodada, escolha qualquer par empatado com a menor distância na matriz atual. Depois da união, calcule a distância do novo clado para cada clado restante. Cada sequência original contribui igualmente; a fórmula equivalente para atualizar a matriz é:
 
-### Requisitos Funcionais
-* **RF01 – Mapa de Níveis em Árvore:** Exibir a árvore de casos com estados visuais claros (*bloqueado*, *disponível* e *concluído*) e desbloqueio sequencial.
-* **RF02 – Parser e Visualizador FASTA:** Exibir cabeçalhos e sequências nucleotídicas coloridas por base, com opção de destaque de diferenças nas fases iniciais.
-* **RF03 – Matriz de Distâncias Interativa:** Permitir o preenchimento das distâncias par a par com espelhamento simétrico automático e feedback imediato de erro/acerto.
-* **RF04 – Motor de Agrupamento (UPGMA e NJ):** Validar a escolha do par de união em cada rodada, recalcular a matriz reduzida e renderizar os nós/ramos da árvore em tempo real.
-* **RF05 – Painel de Pistas e Veredito:** Gerenciar o desbloqueio das pistas por etapa e validar a escolha final do responsável pela contaminação, exibindo a explicação biológica do resultado.
-* **RF06 – Persistência Local:** Salvar o progresso de fases concluídas e estrelas obtidas no `localStorage` do navegador.
+```text
+d(A∪B, C) = [nA × d(A, C) + nB × d(B, C)] / (nA + nB)
+```
 
-### Requisitos Não Funcionais
-* **RNF01 – Execução Web Leve:** Aplicação front-end autocontida em React + TypeScript + SVG, executável diretamente no navegador sem necessidade de backend.
-* **RNF02 – Feedback Pedagógico Claro:** Mensagens de erro devem orientar o raciocínio (ex.: *"Ainda existe um par com menor valor na matriz Q"*), evitando frustração.
-* **RNF03 – Arquitetura Orientada a Dados:** Cada fase deve ser definida em um arquivo estruturado (`JSON`), permitindo adicionar ou ajustar casos sem alterar o motor algorítmico.
+`nA` e `nB` são as quantidades de sequências originais nos clados A e B. Por isso, quando os clados têm tamanhos diferentes, a atualização não é a média simples das duas distâncias. Valores fracionários podem ser digitados com ponto ou vírgula decimal.
 
----
+## Fases e progresso
 
-## 🛠️ Stack Tecnológica e Estrutura Prevista
+- A fase 1 libera as fases 2 e 3.
+- As fases 2 e 3, quando concluídas, liberam a fase 4.
+- O progresso das fases concluídas e as estrelas são armazenados no `localStorage` do navegador.
+- A árvore representa semelhança entre os trechos comparados; sozinha, ela não comprova a origem de uma amostra ou de um incidente.
 
-* **Interface e Estado:** React + TypeScript + Tailwind CSS (Vite)
-* **Gráficos (Mapa e Dendrograma):** SVG dinâmico
-* **Estrutura de Pastas:**
-  ```text
-  src/
-  ├── data/          # Casos investigativos em JSON (FASTA, matrizes esperadas, pistas)
-  ├── engine/        # Lógica pura: parser FASTA, distância, UPGMA e Neighbor-Joining
-  ├── components/    # Mapa em árvore, terminal FASTA, matriz interativa, visualizador SVG
-  └── App.tsx        # Controle de fluxo (Tela Inicial -> Mapa -> Bancada -> Veredito)
+Os dados e as narrativas são organizados para fins didáticos. Trechos curtos não devem ser interpretados como identificação biológica conclusiva.
+
+## Tecnologias
+
+- React e TypeScript
+- Vite
+- SVG para visualização da árvore
+
+## Estrutura principal
+
+```text
+src/
+├── components/       # Componentes compartilhados e guia do jogo
+├── data/             # Casos, referências e fragmentos usados no exercício
+├── engine/           # Comparação de sequências e operações UPGMA
+├── screens/          # Telas inicial, mapa, investigação e conclusão
+├── App.tsx           # Navegação, progresso e desbloqueio das fases
+└── styles.css        # Estilos da aplicação
+```

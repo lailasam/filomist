@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactElement } from "react";
 import type { PhaseCase } from "../data/cases";
-import { distanceMatrix, upgma, type UPGMACluster } from "../engine/upgma";
+import { distanceMatrix, mergeUPGMAClusters, type UPGMACluster } from "../engine/upgma";
 import { ArrowIcon } from "../components/Icons";
 
 function FastaView({ item, onContinue }: { item: PhaseCase; onContinue: () => void }) {
+  const references = item.sequences.filter((sequence) => sequence.name !== item.sampleName);
+
   return (
     <div className="stage-grid">
       <section className="panel dossier">
@@ -13,11 +15,18 @@ function FastaView({ item, onContinue }: { item: PhaseCase; onContinue: () => vo
         <div className="clue-preview"><span>PISTA DESBLOQUEADA</span><p>{item.clues[0]}</p></div>
       </section>
       <section className="panel fasta">
-        <div className="panel-heading"><p className="panel-kicker">TERMINAL FASTA</p><span>4 bases · A T C G</span></div>
+        <div className="panel-heading"><p className="panel-kicker">TERMINAL FASTA</p><span>{references.length} referências · {item.sequences[0].sequence.length} bases por trecho</span></div>
+        <div className="sample-withheld">
+          <b>&gt;Amostra didática (sequência reservada)</b>
+          <span>As distâncias da amostra serão fornecidas na próxima etapa.</span>
+        </div>
         <div className="fasta-list">
-          {item.sequences.map((sequence) => (
+          {references.map((sequence) => (
             <div className="fasta-record" key={sequence.name}>
-              <b>&gt;{sequence.name}</b>
+              <div className="fasta-name">
+                <b>&gt;{sequence.name}</b>
+                {sequence.accession && <small>{sequence.accession}</small>}
+              </div>
               <code>{sequence.sequence.split("").map((base, index) => (
                 <span key={index} className={`base base-${base}`}>{base}</span>
               ))}</code>
@@ -32,10 +41,24 @@ function FastaView({ item, onContinue }: { item: PhaseCase; onContinue: () => vo
 
 function MatrixView({ item, onContinue }: { item: PhaseCase; onContinue: () => void }) {
   const { labels, matrix } = useMemo(() => distanceMatrix(item.sequences), [item]);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const sampleIndex = labels.indexOf(item.sampleName);
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const provided: Record<string, string> = {};
+    for (let row = 0; row < labels.length; row++) {
+      for (let col = row + 1; col < labels.length; col++) {
+        if (row === sampleIndex || col === sampleIndex) {
+          const value = String(matrix[row][col]);
+          provided[`${row}-${col}`] = value;
+          provided[`${col}-${row}`] = value;
+        }
+      }
+    }
+    return provided;
+  });
   const [feedback, setFeedback] = useState("");
 
   const setValue = (row: number, col: number, value: string) => {
+    setFeedback("");
     setValues((current) => ({
       ...current,
       [`${row}-${col}`]: value,
@@ -50,29 +73,45 @@ function MatrixView({ item, onContinue }: { item: PhaseCase; onContinue: () => v
         if (values[`${i}-${j}`] !== String(matrix[i][j])) correct = false;
       }
     }
-    setFeedback(correct ? "Matriz correta. A segunda pista foi desbloqueada." : "Ainda existem valores incorretos. Releia as bases diferentes.");
+    setFeedback(correct ? "Matriz correta. A segunda pista foi desbloqueada." : "Ainda existem valores incorretos. Reconte as posições diferentes no trecho.");
   };
 
   return (
     <div className="stage-grid matrix-stage">
       <section className="panel matrix-panel">
-        <div className="panel-heading"><p className="panel-kicker">MATRIZ DE DISTÂNCIAS</p><span>Substituições entre pares</span></div>
+        <div className="panel-heading"><p className="panel-kicker">MATRIZ DE DISTÂNCIAS</p><span>Diferenças por posição</span></div>
+        <p className="matrix-note">O algoritmo confere a contagem de posições diferentes nos trechos alinhados. As distâncias da amostra já estão preenchidas; calcule as diferenças entre as referências.</p>
         <div className="matrix-wrap">
           <table className="distance-table">
-            <thead><tr><th /><th>{labels.map((label) => <span key={label}>{label.slice(0, 5)}</span>)}</th></tr></thead>
+            <thead>
+              <tr>
+                <th>DNA</th>
+                {labels.map((label) => (
+                  <th key={label} title={label}>{label === item.sampleName ? "Amostra" : label.replace(/_/g, " ")}</th>
+                ))}
+              </tr>
+            </thead>
             <tbody>
               {labels.map((label, row) => (
                 <tr key={label}>
-                  <th>{label.slice(0, 5)}</th>
+                  <th title={label}>{label === item.sampleName ? "Amostra" : label.replace(/_/g, " ")}</th>
                   {labels.map((_, col) => (
                     <td key={col}>
                       {row === col ? <span className="zero">0</span> : row < col ? (
-                        <input
-                          aria-label={`${label} com ${labels[col]}`}
-                          value={values[`${row}-${col}`] || ""}
-                          onChange={(event) => setValue(row, col, event.target.value)}
-                        />
-                      ) : <span>{values[`${row}-${col}`] || "·"}</span>}
+                        row === sampleIndex || col === sampleIndex ? (
+                          <span className="provided-distance" title="Distância fornecida">{values[`${row}-${col}`]}</span>
+                        ) : (
+                          <input
+                            aria-label={`${label} com ${labels[col]}`}
+                            value={values[`${row}-${col}`] || ""}
+                            onChange={(event) => setValue(row, col, event.target.value)}
+                          />
+                        )
+                      ) : (
+                        <span className={row === sampleIndex || col === sampleIndex ? "provided-distance" : ""}>
+                          {values[`${row}-${col}`] || "·"}
+                        </span>
+                      )}
                     </td>
                   ))}
                 </tr>
@@ -86,7 +125,7 @@ function MatrixView({ item, onContinue }: { item: PhaseCase; onContinue: () => v
       <aside className="panel clues-panel">
         <p className="panel-kicker">PISTAS</p>
         <div className="clue"><b>01</b><p>{item.clues[0]}</p></div>
-        <div className="clue"><b>02</b><p>{item.clues[1]}</p></div>
+        <div className="clue"><b>02</b><p>{feedback.startsWith("Matriz") ? item.clues[1] : "Valide a matriz para revelar esta pista."}</p></div>
         <div className="clue locked-clue"><b>03</b><p>Construa a árvore para revelar.</p></div>
       </aside>
       {feedback.startsWith("Matriz") && <button className="primary stage-next" onClick={onContinue}>Construir árvore <ArrowIcon /></button>}
@@ -94,66 +133,321 @@ function MatrixView({ item, onContinue }: { item: PhaseCase; onContinue: () => v
   );
 }
 
-function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => void }) {
-  const tree = useMemo(() => upgma(item.sequences), [item]);
-  const [built, setBuilt] = useState(false);
-  const [usedHint, setUsedHint] = useState(false);
+type PendingUPGMAMerge = ReturnType<typeof mergeUPGMAClusters> & {
+  left: UPGMACluster;
+  right: UPGMACluster;
+  distance: number;
+};
 
-  const drawTree = (node: UPGMACluster, x: number, y: number, width: number): ReactElement[] => {
+function clusterLabel(cluster: UPGMACluster) {
+  return cluster.members.map((member) => member.replace(/_/g, " ")).join(" + ");
+}
+
+function formatDistance(value: number) {
+  return Number(value.toFixed(2)).toString();
+}
+
+function parseDistance(value: string) {
+  const normalized = value.trim().replace(",", ".");
+  return normalized ? Number(normalized) : Number.NaN;
+}
+
+function drawClusterTree(root: UPGMACluster): ReactElement[] {
+  const elements: ReactElement[] = [];
+  const leafCount = root.members.length;
+  const leafY = 410;
+  const maxHeight = root.height;
+  let leafIndex = 0;
+
+  const visit = (node: UPGMACluster, depth: number): { x: number; y: number } => {
     if (!node.left || !node.right) {
-      return [
-        <g key={node.name}>
-          <line x1={x} y1={y} x2={x} y2={y + 55} stroke="#42DA9D" strokeWidth="2" />
-          <text x={x} y={y + 72} textAnchor="middle" fill="#DCEDE1" fontSize="11">{node.name.slice(0, 15)}</text>
-        </g>,
-      ];
+      const x = leafCount === 1 ? 480 : 75 + (810 * leafIndex) / (leafCount - 1);
+      leafIndex++;
+      elements.push(
+        <text key={`leaf-${node.name}`} x={x} y={leafY + 24} textAnchor="middle" fill="#DCEDE1" fontSize="14">
+          {node.name.replace(/_/g, " ")}
+        </text>,
+      );
+      return { x, y: leafY };
     }
-    const leftX = x - width / 4;
-    const rightX = x + width / 4;
-    const nextY = y + 65;
-    return [
-      ...drawTree(node.left, leftX, nextY, width / 2),
-      ...drawTree(node.right, rightX, nextY, width / 2),
-      <g key={node.name}>
-        <line x1={leftX} y1={nextY} x2={rightX} y2={nextY} stroke="#42DA9D" strokeWidth="2" />
-        <line x1={x} y1={nextY} x2={x} y2={nextY - 50} stroke="#42DA9D" strokeWidth="2" />
+
+    const left = visit(node.left, depth + 1);
+    const right = visit(node.right, depth + 1);
+    const y = maxHeight > 0 ? leafY - (node.height / maxHeight) * 300 : leafY - depth * 60;
+    elements.push(
+      <g key={`merge-${node.name}`}>
+        <line x1={left.x} y1={left.y} x2={left.x} y2={y} stroke="#42DA9D" strokeWidth="2" />
+        <line x1={right.x} y1={right.y} x2={right.x} y2={y} stroke="#42DA9D" strokeWidth="2" />
+        <line x1={left.x} y1={y} x2={right.x} y2={y} stroke="#42DA9D" strokeWidth="2" />
       </g>,
-    ];
+    );
+    return { x: (left.x + right.x) / 2, y };
+  };
+
+  visit(root, 1);
+  return elements;
+}
+
+function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => void }) {
+  const [clusters, setClusters] = useState<UPGMACluster[]>(() =>
+    item.sequences.map((sequence) => ({
+      name: sequence.name,
+      members: [sequence.name],
+      height: 0,
+    })),
+  );
+  const [matrix, setMatrix] = useState<number[][]>(() => distanceMatrix(item.sequences).matrix);
+  const [selectedPair, setSelectedPair] = useState<{ left: number; right: number } | null>(null);
+  const [pending, setPending] = useState<PendingUPGMAMerge | null>(null);
+  const [updatedValues, setUpdatedValues] = useState<Record<string, string>>({});
+  const [mergeHistory, setMergeHistory] = useState<{ left: string; right: string; distance: number }[]>([]);
+  const [feedback, setFeedback] = useState("");
+  const [extraHintIndex, setExtraHintIndex] = useState(0);
+
+  const pairs = clusters.flatMap((_, left) =>
+    clusters.slice(left + 1).map((__, offset) => {
+      const right = left + offset + 1;
+      return { left, right, distance: matrix[left][right] };
+    }),
+  );
+  const minimumDistance = pairs.length ? Math.min(...pairs.map((pair) => pair.distance)) : 0;
+  const tree = clusters.length === 1 ? clusters[0] : null;
+  const totalMerges = item.sequences.length - 1;
+  const currentMerge = totalMerges - clusters.length + 2;
+  const extraHints = pending
+    ? [
+        "n é a quantidade de sequências originais dentro de cada clado; um clado com uma sequência tem n = 1.",
+        "Para cada célula nova, use as duas distâncias da matriz anterior até o mesmo clado restante.",
+        "Cada sequência original deve contribuir igualmente. Por isso, o tamanho de cada clado determina sua proporção na média.",
+      ]
+    : [
+        "Ignore a diagonal de zeros: ela compara cada clado consigo mesmo, não é uma opção de união.",
+        "Compare os valores fora da diagonal e escolha o menor. Se houver empate no menor valor, qualquer par empatado serve.",
+        "Depois da união, não reaproveite apenas uma das distâncias: recalcule cada distância do novo clado para os clados restantes.",
+      ];
+
+  const renderDistanceTable = (
+    shownClusters: UPGMACluster[],
+    shownMatrix: number[][],
+    editableMergedIndex?: number,
+  ) => (
+    <div className="matrix-wrap">
+      <table className="distance-table upgma-distance-table">
+        <thead>
+          <tr>
+            <th>Clados</th>
+            {shownClusters.map((cluster, index) => (
+              <th key={index} title={clusterLabel(cluster)}>{clusterLabel(cluster)}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {shownClusters.map((cluster, row) => (
+            <tr key={row}>
+              <th title={clusterLabel(cluster)}>{clusterLabel(cluster)}</th>
+              {shownClusters.map((_, col) => {
+                const isNewDistance = editableMergedIndex !== undefined && col === editableMergedIndex && row < col;
+                const isMirroredNewDistance = editableMergedIndex !== undefined && row === editableMergedIndex && col < row;
+
+                return (
+                  <td key={col}>
+                    {row === col ? <span className="zero">0</span> : isNewDistance ? (
+                      <input
+                        aria-label={`Distância entre ${clusterLabel(shownClusters[row])} e ${clusterLabel(shownClusters[col])}`}
+                        inputMode="decimal"
+                        value={updatedValues[String(row)] ?? ""}
+                        onChange={(event) => {
+                          setUpdatedValues((current) => ({ ...current, [row]: event.target.value }));
+                          setFeedback("");
+                        }}
+                      />
+                    ) : isMirroredNewDistance ? (
+                      <span className="provided-distance">{updatedValues[String(col)] || "·"}</span>
+                    ) : (
+                      <span className="provided-distance">{formatDistance(shownMatrix[row][col])}</span>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  const confirmMerge = () => {
+    if (!selectedPair) return;
+    const { left, right } = selectedPair;
+    const distance = matrix[left][right];
+
+    if (distance > minimumDistance + 1e-9) {
+      setFeedback("Esse par não tem a menor distância. Revise a matriz atual e tente novamente.");
+      return;
+    }
+
+    const result = mergeUPGMAClusters(clusters, matrix, left, right);
+    if (result.clusters.length === 1) {
+      setClusters(result.clusters);
+      setMatrix(result.matrix);
+      setMergeHistory((current) => [
+        ...current,
+        { left: clusterLabel(clusters[left]), right: clusterLabel(clusters[right]), distance },
+      ]);
+      setSelectedPair(null);
+      setFeedback("");
+      return;
+    }
+
+    setPending({
+      ...result,
+      left: clusters[left],
+      right: clusters[right],
+      distance,
+    });
+    setUpdatedValues({});
+    setSelectedPair(null);
+    setFeedback("");
+    setExtraHintIndex(0);
+  };
+
+  const validateUpdatedMatrix = () => {
+    if (!pending) return;
+    const mergedIndex = pending.clusters.length - 1;
+    const correct = pending.clusters.slice(0, mergedIndex).every((_, index) => {
+      const value = parseDistance(updatedValues[String(index)] ?? "");
+      return Number.isFinite(value) && Math.abs(value - pending.matrix[index][mergedIndex]) <= 0.011;
+    });
+
+    if (!correct) {
+      setFeedback("Há valores incorretos ou faltando. Recalcule dando a cada sequência original o mesmo peso.");
+      return;
+    }
+
+    setClusters(pending.clusters);
+    setMatrix(pending.matrix);
+    setMergeHistory((current) => [
+      ...current,
+      {
+        left: clusterLabel(pending.left),
+        right: clusterLabel(pending.right),
+        distance: pending.distance,
+      },
+    ]);
+    setPending(null);
+    setUpdatedValues({});
+    setFeedback("Matriz atualizada corretamente. Encontre a próxima menor distância.");
+    setExtraHintIndex(0);
+  };
+
+  const requestExtraHint = () => {
+    setExtraHintIndex((current) => Math.min(current + 1, extraHints.length));
   };
 
   return (
     <div className="stage-grid tree-stage">
       <section className="panel tree-panel">
-        <div className="panel-heading"><p className="panel-kicker">ÁRVORE FILOGENÉTICA</p><span>UPGMA</span></div>
-        <div className="tree-canvas">
-          {!built ? (
-            <div className="build-prompt">
-              <div className="branch-symbol">⌁</div>
-              <p>Una os clados pela menor distância calculada na matriz.</p>
-              <button className="primary" onClick={() => setBuilt(true)}>Montar árvore</button>
+        <div className="panel-heading"><p className="panel-kicker">CONSTRUÇÃO MANUAL UPGMA</p><span>{tree ? "Árvore concluída" : `Junção ${currentMerge} de ${totalMerges}`}</span></div>
+        {tree ? (
+          <>
+            <p className="matrix-note">Você determinou cada união e atualizou as distâncias entre os clados.</p>
+            <div className="tree-canvas">
+              <svg viewBox="0 0 960 500" role="img" aria-label="Árvore UPGMA construída pelo jogador">
+                {drawClusterTree(tree)}
+              </svg>
             </div>
-          ) : (
-            <svg viewBox="0 0 600 300" role="img" aria-label="Árvore filogenética construída">{drawTree(tree, 300, 35, 440)}</svg>
-          )}
-        </div>
-        {built && <button className="hint-button" onClick={() => setUsedHint(true)}>Pedir dica extra −1 estrela</button>}
+            <p className="tree-note">A árvore representa semelhanças nos trechos comparados; não comprova sozinha a origem da amostra.</p>
+          </>
+        ) : pending ? (
+          <>
+            <p className="matrix-note">
+              Calcule as distâncias do novo clado para os grupos restantes. Cada sequência original tem o mesmo peso; use:
+              {" "}d(A∪B,C) = (d(A,C) × nA + d(B,C) × nB) ÷ (nA + nB).
+            </p>
+            <p className="upgma-formula">
+              {clusterLabel(pending.left)} (n={pending.left.members.length}) + {clusterLabel(pending.right)} (n={pending.right.members.length})
+            </p>
+            <details className="previous-matrix">
+              <summary>Consultar a matriz anterior para fazer as contas</summary>
+              {renderDistanceTable(clusters, matrix)}
+            </details>
+            {renderDistanceTable(pending.clusters, pending.matrix, pending.clusters.length - 1)}
+            {feedback && <p className="feedback">{feedback}</p>}
+            <button className="secondary stage-button" onClick={validateUpdatedMatrix}>Validar matriz atualizada</button>
+          </>
+        ) : (
+          <>
+            <p className="matrix-note">Escolha o par com a menor distância na matriz atual. Em caso de empate, qualquer par empatado é válido.</p>
+            {renderDistanceTable(clusters, matrix)}
+            <div className="upgma-pairs" role="group" aria-label="Pares de clados para unir">
+              {pairs.map(({ left, right, distance }) => {
+                const selected = selectedPair?.left === left && selectedPair.right === right;
+                return (
+                  <button
+                    key={`${left}-${right}`}
+                    className={selected ? "upgma-pair selected" : "upgma-pair"}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setSelectedPair({ left, right });
+                      setFeedback("");
+                    }}
+                  >
+                    <span>{clusterLabel(clusters[left])} + {clusterLabel(clusters[right])}</span>
+                    <b>{formatDistance(distance)}</b>
+                  </button>
+                );
+              })}
+            </div>
+            {feedback && <p className="feedback">{feedback}</p>}
+            <button className="secondary stage-button" disabled={!selectedPair} onClick={confirmMerge}>Confirmar união</button>
+          </>
+        )}
+        {!tree && (
+          <section className="extra-hints" aria-label="Dicas extras de UPGMA">
+            <div className="extra-hints-heading">
+              <p className="panel-kicker">DICAS EXTRAS DE CÁLCULO</p>
+              <button
+                className="hint-button"
+                onClick={requestExtraHint}
+                disabled={extraHintIndex >= extraHints.length}
+              >
+                {extraHintIndex >= extraHints.length
+                  ? "Sem mais dicas neste passo"
+                  : `Pedir dica extra (${extraHintIndex + 1}/${extraHints.length})`}
+              </button>
+            </div>
+            {extraHintIndex > 0 && (
+              <p className="hint-note" aria-live="polite">
+                Dica {extraHintIndex}: {extraHints[extraHintIndex - 1]}
+              </p>
+            )}
+          </section>
+        )}
+        {mergeHistory.length > 0 && (
+          <ol className="merge-history" aria-label="Uniões realizadas">
+            {mergeHistory.map((merge, index) => (
+              <li key={`${merge.left}-${merge.right}-${index}`}>
+                <span>União {index + 1}</span> {merge.left} + {merge.right} · distância {formatDistance(merge.distance)}
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
       <aside className="panel clues-panel">
         <p className="panel-kicker">PISTAS</p>
         {item.clues.map((clue, index) => (
           <div className="clue" key={clue}>
             <b>{String(index + 1).padStart(2, "0")}</b>
-            <p>{index === 2 && !built ? "Construa a árvore para revelar." : clue}</p>
+            <p>{index === 2 && !tree ? "Conclua a árvore para revelar." : clue}</p>
           </div>
         ))}
-        {usedHint && <p className="hint-note">Dica usada: procure o organismo idêntico à amostra.</p>}
       </aside>
-      {built && <button className="primary stage-next" onClick={onContinue}>Dar o veredito <ArrowIcon /></button>}
+      {tree && <button className="primary stage-next" onClick={onContinue}>Dar o veredito <ArrowIcon /></button>}
     </div>
   );
 }
 
-function VerdictView({ item, onFinish }: { item: PhaseCase; onFinish: (correct: boolean) => void }) {
+function VerdictView({ item, onFinish }: { item: PhaseCase; onFinish: () => void }) {
   const [selected, setSelected] = useState("");
   const [answered, setAnswered] = useState(false);
   const options = item.sequences.filter((sequence) => sequence.name !== item.sampleName).map((sequence) => sequence.name);
@@ -162,7 +456,7 @@ function VerdictView({ item, onFinish }: { item: PhaseCase; onFinish: (correct: 
     <div className="stage-grid verdict-stage">
       <section className="panel verdict-panel">
         <p className="panel-kicker">VEREDITO PERICIAL</p>
-        <h3>Qual organismo contaminou a amostra?</h3>
+        <h3>Qual organismo é a origem provável, considerando o DNA e as pistas?</h3>
         <div className="options">
           {options.map((option) => (
             <button
@@ -174,11 +468,25 @@ function VerdictView({ item, onFinish }: { item: PhaseCase; onFinish: (correct: 
             </button>
           ))}
         </div>
-        {answered ? (
-          <div className={selected === item.answer ? "verdict-result success" : "verdict-result"}>
-            <b>{selected === item.answer ? "Veredito correto" : "Veredito incorreto"}</b>
+        {answered && selected === item.answer ? (
+          <div className="verdict-result success">
+            <b>Veredito correto</b>
             <p>{item.veredito}</p>
-            <button className="primary" onClick={() => onFinish(selected === item.answer)}>Concluir fase <ArrowIcon /></button>
+            <button className="primary" onClick={onFinish}>Concluir fase <ArrowIcon /></button>
+          </div>
+        ) : answered ? (
+          <div className="verdict-result">
+            <b>Veredito incorreto</b>
+            <p>Revise as pistas acumuladas e tente novamente. A fase só será concluída com o veredito correto.</p>
+            <button
+              className="secondary"
+              onClick={() => {
+                setSelected("");
+                setAnswered(false);
+              }}
+            >
+              Tentar novamente
+            </button>
           </div>
         ) : (
           <button className="primary" disabled={!selected} onClick={() => setAnswered(true)}>Confirmar veredito</button>
@@ -197,7 +505,7 @@ type InvestigationProps = {
   progressStars: number;
   onBack: () => void;
   onHow: () => void;
-  onFinish: (correct: boolean) => void;
+  onFinish: () => void;
 };
 
 export function Investigation({ item, progressStars, onBack, onHow, onFinish }: InvestigationProps) {
@@ -226,10 +534,10 @@ export function Investigation({ item, progressStars, onBack, onHow, onFinish }: 
             </button>
           ))}
         </nav>
-        {stage === 1 && <FastaView item={item} onContinue={() => setStage(2)} />}
-        {stage === 2 && <MatrixView item={item} onContinue={() => setStage(3)} />}
-        {stage === 3 && <TreeView item={item} onContinue={() => setStage(4)} />}
-        {stage === 4 && <VerdictView item={item} onFinish={onFinish} />}
+        <div hidden={stage !== 1}><FastaView item={item} onContinue={() => setStage(2)} /></div>
+        <div hidden={stage !== 2}><MatrixView key={item.id} item={item} onContinue={() => setStage(3)} /></div>
+        <div hidden={stage !== 3}><TreeView key={item.id} item={item} onContinue={() => setStage(4)} /></div>
+        <div hidden={stage !== 4}><VerdictView item={item} onFinish={onFinish} /></div>
       </section>
     </main>
   );
