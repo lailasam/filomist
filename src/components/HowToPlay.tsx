@@ -4,7 +4,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
   const items = [
     ["01", "Leia o DNA", "Os nomes e marcadores se baseiam em referências biológicas; as amostras e os registros narrativos do caso são didáticos."],
     ["02", "Meça as diferenças", "O algoritmo compara trechos já alinhados e do mesmo tamanho, contando as posições com bases incompatíveis (distância por posição, semelhante à de Hamming). Não é a distância de edição Levenshtein: inserções e deleções não são calculadas aqui. Códigos ambíguos de DNA compatíveis não contam como diferença. As distâncias da amostra são fornecidas; calcule as demais. A diagonal é zero e cada par aparece espelhado."],
-    ["03", "Construa os ramos", "Una o par de clados com a menor distância. O UPGMA dá o mesmo peso a cada sequência original; ao atualizar a matriz, multiplique cada distância pelo número de sequências do clado correspondente e divida pelo total. Assim, clados maiores contribuem proporcionalmente mais — não se faz sempre a média simples entre dois clados."],
+    ["03", "Construa os ramos", "Una o par de clados com a menor distância. Calcule a altura do novo nó (distância ÷ 2) e o comprimento de cada ramo (altura do novo nó − altura do clado filho). Depois atualize a matriz pelo tamanho dos clados: cada sequência original tem o mesmo peso, então não se faz sempre a média simples entre dois clados."],
     ["04", "Dê seu veredito", "Cruze a árvore com as pistas do caso. A origem provável depende das evidências, não apenas da menor distância."],
   ];
 

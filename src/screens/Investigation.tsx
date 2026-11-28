@@ -139,6 +139,15 @@ type PendingUPGMAMerge = ReturnType<typeof mergeUPGMAClusters> & {
   distance: number;
 };
 
+type MergeHistoryEntry = {
+  left: string;
+  right: string;
+  distance: number;
+  height: number;
+  leftBranch: number;
+  rightBranch: number;
+};
+
 function clusterLabel(cluster: UPGMACluster) {
   return cluster.members.map((member) => member.replace(/_/g, " ")).join(" + ");
 }
@@ -150,6 +159,11 @@ function formatDistance(value: number) {
 function parseDistance(value: string) {
   const normalized = value.trim().replace(",", ".");
   return normalized ? Number(normalized) : Number.NaN;
+}
+
+function matchesDistance(value: string, expected: number) {
+  const parsed = parseDistance(value);
+  return Number.isFinite(parsed) && Math.abs(parsed - expected) <= 0.011;
 }
 
 function drawClusterTree(root: UPGMACluster): ReactElement[] {
@@ -199,8 +213,10 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
   const [matrix, setMatrix] = useState<number[][]>(() => distanceMatrix(item.sequences).matrix);
   const [selectedPair, setSelectedPair] = useState<{ left: number; right: number } | null>(null);
   const [pending, setPending] = useState<PendingUPGMAMerge | null>(null);
+  const [heightValues, setHeightValues] = useState({ node: "", leftBranch: "", rightBranch: "" });
+  const [heightValidated, setHeightValidated] = useState(false);
   const [updatedValues, setUpdatedValues] = useState<Record<string, string>>({});
-  const [mergeHistory, setMergeHistory] = useState<{ left: string; right: string; distance: number }[]>([]);
+  const [mergeHistory, setMergeHistory] = useState<MergeHistoryEntry[]>([]);
   const [feedback, setFeedback] = useState("");
   const [extraHintIndex, setExtraHintIndex] = useState(0);
 
@@ -214,7 +230,13 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
   const tree = clusters.length === 1 ? clusters[0] : null;
   const totalMerges = item.sequences.length - 1;
   const currentMerge = totalMerges - clusters.length + 2;
-  const extraHints = pending
+  const extraHints = pending && !heightValidated
+    ? [
+        "Use a distância do par que você acabou de unir: ela aparece na etapa da matriz anterior.",
+        "A altura do novo nó é metade dessa distância: h(K) = D(Ci, Cj) ÷ 2.",
+        "Cada ramo liga um nó filho ao novo nó: comprimento = altura do novo nó − altura do filho.",
+      ]
+    : pending
     ? [
         "n é a quantidade de sequências originais dentro de cada clado; um clado com uma sequência tem n = 1.",
         "Para cada célula nova, use as duas distâncias da matriz anterior até o mesmo clado restante.",
@@ -287,36 +309,68 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
     }
 
     const result = mergeUPGMAClusters(clusters, matrix, left, right);
-    if (result.clusters.length === 1) {
-      setClusters(result.clusters);
-      setMatrix(result.matrix);
-      setMergeHistory((current) => [
-        ...current,
-        { left: clusterLabel(clusters[left]), right: clusterLabel(clusters[right]), distance },
-      ]);
-      setSelectedPair(null);
-      setFeedback("");
-      return;
-    }
-
     setPending({
       ...result,
       left: clusters[left],
       right: clusters[right],
       distance,
     });
+    setHeightValues({ node: "", leftBranch: "", rightBranch: "" });
+    setHeightValidated(false);
     setUpdatedValues({});
     setSelectedPair(null);
     setFeedback("");
     setExtraHintIndex(0);
   };
 
-  const validateUpdatedMatrix = () => {
+  const validateHeightAndBranches = () => {
     if (!pending) return;
+    const merged = pending.clusters[pending.clusters.length - 1];
+    const expectedLeftBranch = merged.height - pending.left.height;
+    const expectedRightBranch = merged.height - pending.right.height;
+
+    if (!matchesDistance(heightValues.node, merged.height)) {
+      setFeedback("Altura incorreta. Calcule h do novo nó dividindo a distância da união por 2.");
+      return;
+    }
+
+    if (
+      !matchesDistance(heightValues.leftBranch, expectedLeftBranch) ||
+      !matchesDistance(heightValues.rightBranch, expectedRightBranch)
+    ) {
+      setFeedback("Comprimento de ramo incorreto. Subtraia a altura de cada clado filho da altura do novo nó.");
+      return;
+    }
+
+    if (pending.clusters.length === 1) {
+      setClusters(pending.clusters);
+      setMatrix(pending.matrix);
+      setMergeHistory((current) => [
+        ...current,
+        {
+          left: clusterLabel(pending.left),
+          right: clusterLabel(pending.right),
+          distance: pending.distance,
+          height: merged.height,
+          leftBranch: expectedLeftBranch,
+          rightBranch: expectedRightBranch,
+        },
+      ]);
+      setPending(null);
+      setFeedback("");
+      return;
+    }
+
+    setHeightValidated(true);
+    setFeedback("Altura e comprimentos dos ramos corretos. Agora atualize a matriz.");
+    setExtraHintIndex(0);
+  };
+
+  const validateUpdatedMatrix = () => {
+    if (!pending || !heightValidated) return;
     const mergedIndex = pending.clusters.length - 1;
     const correct = pending.clusters.slice(0, mergedIndex).every((_, index) => {
-      const value = parseDistance(updatedValues[String(index)] ?? "");
-      return Number.isFinite(value) && Math.abs(value - pending.matrix[index][mergedIndex]) <= 0.011;
+      return matchesDistance(updatedValues[String(index)] ?? "", pending.matrix[index][mergedIndex]);
     });
 
     if (!correct) {
@@ -332,9 +386,14 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
         left: clusterLabel(pending.left),
         right: clusterLabel(pending.right),
         distance: pending.distance,
+        height: pending.clusters[mergedIndex].height,
+        leftBranch: pending.clusters[mergedIndex].height - pending.left.height,
+        rightBranch: pending.clusters[mergedIndex].height - pending.right.height,
       },
     ]);
     setPending(null);
+    setHeightValidated(false);
+    setHeightValues({ node: "", leftBranch: "", rightBranch: "" });
     setUpdatedValues({});
     setFeedback("Matriz atualizada corretamente. Encontre a próxima menor distância.");
     setExtraHintIndex(0);
@@ -360,20 +419,79 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
           </>
         ) : pending ? (
           <>
-            <p className="matrix-note">
-              Calcule as distâncias do novo clado para os grupos restantes. Cada sequência original tem o mesmo peso; use:
-              {" "}d(A∪B,C) = (d(A,C) × nA + d(B,C) × nB) ÷ (nA + nB).
-            </p>
             <p className="upgma-formula">
               {clusterLabel(pending.left)} (n={pending.left.members.length}) + {clusterLabel(pending.right)} (n={pending.right.members.length})
             </p>
-            <details className="previous-matrix">
-              <summary>Consultar a matriz anterior para fazer as contas</summary>
-              {renderDistanceTable(clusters, matrix)}
-            </details>
-            {renderDistanceTable(pending.clusters, pending.matrix, pending.clusters.length - 1)}
+            {!heightValidated ? (
+              <>
+                <p className="matrix-note">
+                  Calcule a altura do novo nó e os comprimentos dos dois ramos, usando a distância da união e as alturas dos clados filhos.
+                </p>
+                <div className="upgma-height-form">
+                  <p className="upgma-formula">
+                    D({clusterLabel(pending.left)}, {clusterLabel(pending.right)}) = {formatDistance(pending.distance)}
+                    <br />
+                    h(novo nó) = D ÷ 2
+                    <br />
+                    comprimento do ramo = h(novo nó) − h(clado filho)
+                  </p>
+                  <label>
+                    Altura do novo nó
+                    <input
+                      aria-label="Altura do novo nó"
+                      inputMode="decimal"
+                      value={heightValues.node}
+                      onChange={(event) => {
+                        setHeightValues((current) => ({ ...current, node: event.target.value }));
+                        setFeedback("");
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Ramo até {clusterLabel(pending.left)} (h={formatDistance(pending.left.height)})
+                    <input
+                      aria-label={`Comprimento do ramo até ${clusterLabel(pending.left)}`}
+                      inputMode="decimal"
+                      value={heightValues.leftBranch}
+                      onChange={(event) => {
+                        setHeightValues((current) => ({ ...current, leftBranch: event.target.value }));
+                        setFeedback("");
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Ramo até {clusterLabel(pending.right)} (h={formatDistance(pending.right.height)})
+                    <input
+                      aria-label={`Comprimento do ramo até ${clusterLabel(pending.right)}`}
+                      inputMode="decimal"
+                      value={heightValues.rightBranch}
+                      onChange={(event) => {
+                        setHeightValues((current) => ({ ...current, rightBranch: event.target.value }));
+                        setFeedback("");
+                      }}
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="matrix-note">
+                  Cada sequência original tem o mesmo peso. Calcule as distâncias do novo clado para os grupos restantes:
+                  {" "}d(A∪B, C) = (d(A, C) × nA + d(B, C) × nB) ÷ (nA + nB).
+                </p>
+                <details className="previous-matrix">
+                  <summary>Consultar a matriz anterior para fazer as contas</summary>
+                  {renderDistanceTable(clusters, matrix)}
+                </details>
+                {renderDistanceTable(pending.clusters, pending.matrix, pending.clusters.length - 1)}
+              </>
+            )}
             {feedback && <p className="feedback">{feedback}</p>}
-            <button className="secondary stage-button" onClick={validateUpdatedMatrix}>Validar matriz atualizada</button>
+            {!heightValidated ? (
+              <button className="secondary stage-button" onClick={validateHeightAndBranches}>Validar altura e ramos</button>
+            ) : (
+              <button className="secondary stage-button" onClick={validateUpdatedMatrix}>Validar matriz atualizada</button>
+            )}
           </>
         ) : (
           <>
@@ -427,7 +545,7 @@ function TreeView({ item, onContinue }: { item: PhaseCase; onContinue: () => voi
           <ol className="merge-history" aria-label="Uniões realizadas">
             {mergeHistory.map((merge, index) => (
               <li key={`${merge.left}-${merge.right}-${index}`}>
-                <span>União {index + 1}</span> {merge.left} + {merge.right} · distância {formatDistance(merge.distance)}
+                <span>União {index + 1}</span> {merge.left} + {merge.right} · distância {formatDistance(merge.distance)} · altura {formatDistance(merge.height)} · ramos {formatDistance(merge.leftBranch)} e {formatDistance(merge.rightBranch)}
               </li>
             ))}
           </ol>
